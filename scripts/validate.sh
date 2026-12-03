@@ -65,6 +65,13 @@ find "${ROOT}/scripts/fixtures" -name '*.yaml' -print0 | xargs -0 kubeconform \
   -schema-location default \
   -schema-location "${CRD_CATALOG}"
 
+# WorkSpec S1 is a separate client-layer owner interface, never a platform
+# Application. Validate its synthetic resource shapes with the real schemas.
+step 'Validate offline WorkSpec S1 contract and synthetic manifests'
+python3 scripts/workspec_contract.py --manifests | kubeconform \
+  -strict -summary -kubernetes-version "${KUBERNETES_VERSION}" \
+  -schema-location default -schema-location "${CRD_CATALOG}"
+
 # The checker's own regression tests, before the checker is trusted with the
 # render. Standard-library unittest against synthetic manifests and policy
 # text: no extra dependency, no network, no cluster.

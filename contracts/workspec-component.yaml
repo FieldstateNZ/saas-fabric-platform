@@ -1,0 +1,40 @@
+# S1 synthetic contract only. Never applied or published.
+schemaVersion: 1
+component: workspec
+status: proposed-offline
+owner: client-layer-opentofu
+images:
+  runtime: ghcr.io/fieldstatenz/workspec
+  migration: ghcr.io/fieldstatenz/workspec-migrate
+  sourceRevision: same-full-git-sha
+  postgresMajor: 16
+stores:
+  database: workspec-db
+  git: workspec-git
+  checkpoints: workspec-checkpoints
+  retention: Prune=false,Delete=false
+ordering:
+  scope: one-client-apply
+  checkpoint: 5
+  migration: 10
+  runtime: 20
+  receipt: observed-between-separate-applies
+  migrationGate: plain-job-complete-and-complete-ledgers
+ownership:
+  runtimeEntrypoint: image-default-with-inherited-flock
+  replicas: 0
+  strategy: Recreate
+  ownerFile: /var/lib/workspec/git/.owner
+  checkpointExcludesOwnerFile: true
+secrets:
+  required:
+  - SESSION_SECRET
+  - OAUTH_COOKIE_KEY_1
+  - OAUTH_COOKIE_KEY_2
+  - WORKSPEC_ENCRYPTION_KEY
+  source: client-generated-never-staging
+  generatorRefreshInterval: '0'
+  creationPolicy: Orphan
+  retention: Prune=false,Delete=false
+  recreate: false
+activation: held-S3-and-separate-scale-approval
