@@ -12,6 +12,39 @@ import yaml
 import workspec_contract as s1
 
 
+class ImageDigestFormat(unittest.TestCase):
+    REPOSITORIES = ('ghcr.io/fieldstatenz/workspec', 'ghcr.io/fieldstatenz/workspec-migrate',
+                    'ghcr.io/cloudnative-pg/postgresql')
+
+    def test_exact_repositories_and_lowercase_sha256_are_accepted(self):
+        for repository in self.REPOSITORIES:
+            with self.subTest(repository=repository):
+                self.assertTrue(s1.digest_pinned_reference(repository + '@sha256:' + '0123456789abcdef' * 4,
+                                                          repository))
+
+    def test_digest_format_must_be_exact(self):
+        suffixes = ('', ':latest', '@sha256:', '@sha256:' + 'a' * 63, '@sha256:' + 'a' * 65,
+                    '@sha256:' + 'A' * 64, '@sha256:' + 'g' * 64, '@sha512:' + 'a' * 64,
+                    '@sha256:' + 'a' * 64 + '\n', '@sha256:' + 'a' * 63 + ' ',
+                    '@sha256:' + 'a' * 63 + '@', ':v1@sha256:' + 'a' * 64)
+        for repository in self.REPOSITORIES:
+            for suffix in suffixes:
+                with self.subTest(repository=repository, suffix=suffix):
+                    self.assertFalse(s1.digest_pinned_reference(repository + suffix, repository))
+
+    def test_repository_must_match_exactly(self):
+        repository = self.REPOSITORIES[0]
+        for name in (self.REPOSITORIES[1], 'ghcr.io/another/workspec', repository + '/extra',
+                     repository.upper(), ' ' + repository):
+            with self.subTest(name=name):
+                self.assertFalse(s1.digest_pinned_reference(name + '@sha256:' + 'a' * 64, repository))
+
+    def test_reference_must_be_a_string(self):
+        for value in (None, 123, {}, [], b'ghcr.io/fieldstatenz/workspec'):
+            with self.subTest(value=value):
+                self.assertFalse(s1.digest_pinned_reference(value, self.REPOSITORIES[0]))
+
+
 class WorkSpecS1(unittest.TestCase):
     def setUp(self):
         self.contract, self.composition, self.steps = copy.deepcopy(s1.load())

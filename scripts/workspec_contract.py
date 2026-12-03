@@ -17,13 +17,26 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / 'fixtures/workspec-trial'
 RETAIN = 'Prune=false,Delete=false'
 SHA = re.compile(r'[0-9a-f]{40}')
-DIGEST = re.compile(r'[^\s@:]+(?:/[^\s@:]+)*@sha256:[0-9a-f]{64}')
 VERIFY = '''set -eu
 cd "/var/lib/workspec/checkpoints/$CHECKPOINT_ID"
 printf '%s  SHA256SUMS\\n' "$CHECKPOINT_SHA256SUMS" | sha256sum -c -
 sha256sum -c SHA256SUMS
 '''
 SECRET_KEYS = ['SESSION_SECRET', 'OAUTH_COOKIE_KEY_1', 'OAUTH_COOKIE_KEY_2', 'WORKSPEC_ENCRYPTION_KEY']
+
+
+def digest_pinned_reference(reference: object, repository: str) -> bool:
+    """Accept only this repository and one lowercase SHA-256 digest.
+
+    Bound the input before parsing; no general repository grammar is needed
+    for the three exact image repositories this contract supports.
+    """
+    prefix = repository + '@sha256:'
+    if not isinstance(reference, str) or len(reference) != len(prefix) + 64:
+        return False
+    name, separator, digest = reference.partition('@sha256:')
+    return (name == repository and separator == '@sha256:' and len(digest) == 64
+            and all(character in '0123456789abcdef' for character in digest))
 
 
 def load(root: Path = ROOT) -> tuple[dict, dict, dict[str, list[dict]]]:
@@ -82,8 +95,8 @@ def evaluate(contract: dict, composition: dict, steps: dict[str, list[dict]]) ->
         for role in ('runtime', 'migration'):
             pair = images[role]
             require(set(pair) == {'reference', 'revision'}, f'{role}: unsupported image pair')
-            require(bool(DIGEST.fullmatch(pair['reference'])) and
-                    pair['reference'].split('@')[0] == contract['images'][role], f'{role}: image must be digest pinned')
+            require(digest_pinned_reference(pair['reference'], contract['images'][role]),
+                    f'{role}: image must be digest pinned')
             require(bool(SHA.fullmatch(pair['revision'])), f'{role}: full source revision required')
         revision = images['runtime']['revision']
         require(revision == images['migration']['revision'], 'image pair must share source revision')
@@ -129,8 +142,7 @@ def evaluate(contract: dict, composition: dict, steps: dict[str, list[dict]]) ->
         require(db['instances'] == 1 and db['enableSuperuserAccess'] is False
                 and db['bootstrap'] == {'initdb': {'database': 'workspec', 'owner': 'workspec'}},
                 'one disposable app-owned PostgreSQL required')
-        require(bool(DIGEST.fullmatch(db['imageName']))
-                and db['imageName'].startswith('ghcr.io/cloudnative-pg/postgresql@sha256:'),
+        require(digest_pinned_reference(db['imageName'], 'ghcr.io/cloudnative-pg/postgresql'),
                 'PostgreSQL image must be digest pinned')
         require(db['storage'] == {'size': '1Gi', 'storageClass': 'local-path'}, 'unsupported database storage')
         for claim in (git, checkpoints):
