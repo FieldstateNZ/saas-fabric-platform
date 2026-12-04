@@ -70,6 +70,7 @@ import yaml
 
 import ordering
 import runtime_contract
+import workspec_contract
 
 ENVIRONMENTS = ("lucentroot", "production")
 
@@ -3715,6 +3716,7 @@ def main() -> int:
     check_control_plane_surfaces(root, render, problems)
     check_operator_only_services(root, render, problems)
     check_components_match_what_deploys(root, render, problems)
+    problems.extend(workspec_contract.check(root, render))
     check_data_sources(root, problems)
     check_placements(root, problems)
 

@@ -1,0 +1,99 @@
+# S1 synthetic manifests. No Kustomization or Application may reference these.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: workspec-db
+  namespace: client-workspec-trial
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql@sha256:3333333333333333333333333333333333333333333333333333333333333333
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: workspec
+      owner: workspec
+  storage:
+    size: 1Gi
+    storageClass: local-path
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: workspec-git
+  namespace: client-workspec-trial
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: workspec-checkpoints
+  namespace: client-workspec-trial
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: workspec-checkpoint-0123456789ab-1
+  namespace: client-workspec-trial
+  annotations:
+    argocd.argoproj.io/sync-wave: '5'
+    workspec.fieldstate.nz/runtime-observed-stopped: required-before-apply
+spec:
+  backoffLimit: 0
+  parallelism: 1
+  completions: 1
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: workspec-maintenance
+        org.opencontainers.image.revision: 0123456789abcdef0123456789abcdef01234567
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: checkpoint
+        image: >-
+          ghcr.io/fieldstatenz/workspec-migrate@sha256:2222222222222222222222222222222222222222222222222222222222222222
+        command:
+        - /usr/local/bin/workspec-checkpoint
+        args:
+        - 0123456789ab-20000101T000000Z
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: workspec-db-app
+              key: uri
+        volumeMounts:
+        - name: git
+          mountPath: /var/lib/workspec/git
+        - name: checkpoints
+          mountPath: /var/lib/workspec/checkpoints
+      volumes:
+      - name: git
+        persistentVolumeClaim:
+          claimName: workspec-git
+      - name: checkpoints
+        persistentVolumeClaim:
+          claimName: workspec-checkpoints

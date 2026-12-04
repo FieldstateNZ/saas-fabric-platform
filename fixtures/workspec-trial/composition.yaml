@@ -1,0 +1,19 @@
+# S1 synthetic contract only. Never applied or published.
+schemaVersion: 1
+component: workspec
+namespace: client-workspec-trial
+synthetic: true
+offline: true
+images:
+  runtime:
+    reference: ghcr.io/fieldstatenz/workspec@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    revision: 0123456789abcdef0123456789abcdef01234567
+  migration:
+    reference: >-
+      ghcr.io/fieldstatenz/workspec-migrate@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    revision: 0123456789abcdef0123456789abcdef01234567
+checkpoint:
+  id: 0123456789ab-20000101T000000Z
+  sha256sums: '4444444444444444444444444444444444444444444444444444444444444444'
+  receipt: synthetic-not-observed
+apply: 1
