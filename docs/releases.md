@@ -296,7 +296,15 @@ runs once the change that made these definitions consumable (the source
 binding, the `instance-repository` component and the `previewImages` contract)
 has merged and LucentRoot has reconciled it. It is also the tag
 [Initialising production](#initialising-production) creates the `production`
-branch from. Cutting it is [Cutting a release](#cutting-a-release), step 2:
+branch from.
+
+**Tag `v0.1.0` only after LucentRoot is `Synced` and `Healthy` on the merge
+commit itself** — every Application, as in
+[Cutting a release](#cutting-a-release), step 1, with the root Application's
+sync revision equal to that commit. A tag is immutable and other instances
+build from it, so it must name a composition that has actually run.
+
+Cutting it is [Cutting a release](#cutting-a-release), step 2:
 
 ```bash
 git checkout main && git pull

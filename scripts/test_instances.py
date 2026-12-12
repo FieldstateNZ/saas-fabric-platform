@@ -30,6 +30,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import check  # noqa: E402  (after the path insert, deliberately)
+import check_instance  # noqa: E402
 
 REPOSITORY = SCRIPTS.parent
 FIELDSTATE = "https://github.com/FieldstateNZ/saas-fabric-platform.git"
@@ -96,6 +97,60 @@ class FieldstateEnvironments(unittest.TestCase):
                 self.assertTrue(values[1].startswith(f"$instance/environments/{environment}/config/"), values)
 
 
+def write_external_instance(root: Path, definitions_url: str, instance_url: str) -> Path:
+    """Writes an instance repository's dev environment under `root`, consuming
+    this checkout's definitions by relative path; returns the environment."""
+    env = root / "environments" / "dev"
+    for directory in ("config", "source", "bootstrap"):
+        (env / directory).mkdir(parents=True)
+    (env / "config" / "kustomization.yaml").write_text("resources:\n  - platform.yaml\n")
+    (env / "config" / "platform.yaml").write_text(textwrap.dedent("""\
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: platform-environment
+          namespace: argocd
+        data:
+          environment: dev
+          previewImages: allowed
+        """))
+    (env / "source" / "kustomization.yaml").write_text("resources:\n  - source.yaml\n")
+    (env / "source" / "source.yaml").write_text(textwrap.dedent(f"""\
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: platform-source
+          annotations:
+            config.kubernetes.io/local-config: "true"
+        data:
+          definitionsRepoURL: {definitions_url}
+          definitionsRevision: v9.9.9
+          instanceRepoURL: {instance_url}
+          instanceRevision: main
+        """))
+    # A consumer names these by URL at a release tag; here, by a
+    # relative path (kustomize refuses an absolute one).
+    definitions = os.path.relpath(REPOSITORY, env)
+    components = [
+        f"{definitions}/environments/components/environment-config",
+        f"{definitions}/environments/components/source",
+        f"{definitions}/environments/components/instance-repository",
+    ]
+    (env / "kustomization.yaml").write_text(yaml.safe_dump({
+        "namespace": "argocd",
+        "resources": ["config", "source", f"{definitions}/argocd/projects",
+                      f"{definitions}/applications/core"],
+        "components": components,
+    }))
+    (env / "bootstrap" / "kustomization.yaml").write_text(yaml.safe_dump({
+        "namespace": "argocd",
+        "resources": [f"../{definitions}/bootstrap", "../config", "../source"],
+        "components": [f"../{definitions}/bootstrap/components/environment-config"]
+        + [f"../{component}" for component in components[1:]],
+    }))
+    return env
+
+
 @unittest.skipUnless(have_kustomize(), "needs kustomize or kubectl")
 class ExternalInstance(unittest.TestCase):
     """An instance in another repository, consuming these definitions."""
@@ -105,54 +160,7 @@ class ExternalInstance(unittest.TestCase):
 
     def build(self) -> tuple[list[dict], list[dict]]:
         with tempfile.TemporaryDirectory() as temporary:
-            env = Path(temporary) / "environments" / "dev"
-            for directory in ("config", "source", "bootstrap"):
-                (env / directory).mkdir(parents=True)
-            (env / "config" / "kustomization.yaml").write_text("resources:\n  - platform.yaml\n")
-            (env / "config" / "platform.yaml").write_text(textwrap.dedent("""\
-                apiVersion: v1
-                kind: ConfigMap
-                metadata:
-                  name: platform-environment
-                  namespace: argocd
-                data:
-                  environment: dev
-                  previewImages: allowed
-                """))
-            (env / "source" / "kustomization.yaml").write_text("resources:\n  - source.yaml\n")
-            (env / "source" / "source.yaml").write_text(textwrap.dedent(f"""\
-                apiVersion: v1
-                kind: ConfigMap
-                metadata:
-                  name: platform-source
-                  annotations:
-                    config.kubernetes.io/local-config: "true"
-                data:
-                  definitionsRepoURL: {self.DEFINITIONS}
-                  definitionsRevision: v9.9.9
-                  instanceRepoURL: {self.INSTANCE}
-                  instanceRevision: main
-                """))
-            # A consumer names these by URL at a release tag; here, by a
-            # relative path (kustomize refuses an absolute one).
-            definitions = os.path.relpath(REPOSITORY, env)
-            components = [
-                f"{definitions}/environments/components/environment-config",
-                f"{definitions}/environments/components/source",
-                f"{definitions}/environments/components/instance-repository",
-            ]
-            (env / "kustomization.yaml").write_text(yaml.safe_dump({
-                "namespace": "argocd",
-                "resources": ["config", "source", f"{definitions}/argocd/projects",
-                              f"{definitions}/applications/core"],
-                "components": components,
-            }))
-            (env / "bootstrap" / "kustomization.yaml").write_text(yaml.safe_dump({
-                "namespace": "argocd",
-                "resources": [f"../{definitions}/bootstrap", "../config", "../source"],
-                "components": [f"../{definitions}/bootstrap/components/environment-config"]
-                + [f"../{component}" for component in components[1:]],
-            }))
+            env = write_external_instance(Path(temporary), self.DEFINITIONS, self.INSTANCE)
             return kustomize(env), kustomize(env / "bootstrap")
 
     def test_definitions_and_instance_are_bound_separately(self) -> None:
@@ -179,6 +187,82 @@ class ExternalInstance(unittest.TestCase):
             if document.get("kind") == "AppProject":
                 self.assertEqual(document["spec"]["sourceRepos"][:2], [self.INSTANCE, self.DEFINITIONS])
                 self.assertNotIn("PLACEHOLDER", document["spec"]["sourceRepos"])
+
+
+@unittest.skipUnless(have_kustomize(), "needs kustomize or kubectl")
+class InstanceCheck(unittest.TestCase):
+    """scripts/check_instance.py, run as an instance repository runs it."""
+
+    INSTANCE = "https://example.invalid/instance.git"
+    HELM = ("cloudnative-pg", "envoy-gateway", "external-secrets", "keycloak", "observability", "openbao")
+    KUSTOMIZE = ("keycloak-credentials", "keycloak-database", "platform-gateway", "secret-store",
+                 "saas-fabric", "saas-fabric-control-plane")
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        env = write_external_instance(self.root, "https://example.invalid/definitions.git", self.INSTANCE)
+        for name in self.HELM:
+            (env / "config" / f"{name}.yaml").write_text("{}\n")
+        for name in self.KUSTOMIZE:
+            overlay = self.root / "applications" / "core" / name / "overlays" / "dev"
+            overlay.mkdir(parents=True)
+            base = os.path.relpath(REPOSITORY / "applications" / "core" / name / "base", overlay)
+            kustomization: dict = {"resources": [base]}
+            if name == "saas-fabric-control-plane":
+                # The base's control-plane.toml is all PLACEHOLDER; an instance
+                # replaces it, as workspec-io/platform's dev overlay does.
+                (overlay / "control-plane.toml").write_text('public_base_url = "https://fabric.example.invalid"\n')
+                kustomization["configMapGenerator"] = [{
+                    "name": "saas-fabric-control-plane-config", "behavior": "replace",
+                    "files": ["control-plane.toml"]}]
+            (overlay / "kustomization.yaml").write_text(yaml.safe_dump(kustomization))
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def problems(self) -> list[str]:
+        problems: list[str] = []
+        check_instance.check_environment(self.root, "dev", problems)
+        return problems
+
+    def test_a_complete_instance_passes(self) -> None:
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(check_instance.environments(self.root), ["dev"])
+
+    def test_a_missing_helm_values_file_fails(self) -> None:
+        (self.root / "environments" / "dev" / "config" / "openbao.yaml").unlink()
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("environments/dev/config/openbao.yaml does not exist", problems[0])
+
+    def test_a_missing_kustomize_overlay_fails(self) -> None:
+        shutil.rmtree(self.root / "applications" / "core" / "secret-store")
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("applications/core/secret-store/overlays/dev", problems[0])
+
+    def test_a_placeholder_left_by_an_overlay_fails(self) -> None:
+        overlay = self.root / "applications" / "core" / "saas-fabric-control-plane" / "overlays" / "dev"
+        base = os.path.relpath(REPOSITORY / "applications" / "core" / "saas-fabric-control-plane" / "base", overlay)
+        (overlay / "kustomization.yaml").write_text(yaml.safe_dump({"resources": [base]}))
+        problems = self.problems()
+        self.assertTrue(problems)
+        self.assertTrue(all("saas-fabric-control-plane" in p and "PLACEHOLDER" in p for p in problems), problems)
+
+    def test_an_unfilled_binding_fails(self) -> None:
+        # Without the source component nothing fills repoURL/targetRevision.
+        env = self.root / "environments" / "dev"
+        document = yaml.safe_load((env / "kustomization.yaml").read_text())
+        document["components"] = [c for c in document["components"] if not c.endswith("/source")]
+        (env / "kustomization.yaml").write_text(yaml.safe_dump(document))
+        problems = self.problems()
+        self.assertTrue(any("environments/dev renders PLACEHOLDER" in p for p in problems), problems)
+
+    def test_lucentroot_passes(self) -> None:
+        problems: list[str] = []
+        check_instance.check_environment(REPOSITORY, "lucentroot", problems)
+        self.assertEqual(problems, [])
 
 
 class PreviewImagePolicy(unittest.TestCase):

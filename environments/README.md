@@ -326,10 +326,16 @@ Argo CD as a second values source on top of the application's shared
 `values.yaml`. It should contain only real environmental differences: replica
 counts, storage classes, hostnames, resource sizing.
 
-An environment with nothing to say about an application has no file for it —
-Argo CD is configured with `ignoreMissingValueFiles`, so the shared values apply
-unchanged. LucentRoot has no `saas-fabric.yaml` for that reason; production has
-no `perses.yaml` because it does not deploy Perses yet.
+Every Helm-sourced application an environment runs has a file here, even when
+it has nothing to say — then the file says so and holds `{}`. Argo CD reads
+these with `ignoreMissingValueFiles`, so a missing file is not an error: the
+shared values render alone, silently. That is harmless where nothing differs
+and serious where something must — OpenBao without its environment's
+`sealStanza` comes up Shamir-sealed instead of auto-unsealing. A file that is
+always present makes "nothing differs" a statement rather than an accident,
+and `scripts/check_instance.py` fails an environment that lacks one. An
+application the environment does not run needs none: production has no
+`perses.yaml` because it does not deploy Perses yet.
 
 ## What must not go here
 

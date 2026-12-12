@@ -140,6 +140,44 @@ RBAC, the operator scheme, the Keycloak admin mirror); until they are lifted
 into components an overlay can name at a tag, an instance repeats them. That is
 the known seam in this contract, and lifting them is a minor release.
 
+### Every application's configuration file
+
+Each application an environment runs reads something from the instance, and
+for a Helm-sourced one a missing file is **not an error**. Its Application
+sets `ignoreMissingValueFiles: true`, so Argo CD renders the definitions'
+shared `values.yaml` alone and reports nothing. For some applications that is
+a quiet misconfiguration rather than a default: OpenBao without its
+environment's `sealStanza` comes up Shamir-sealed and waits for someone to
+unseal it, instead of auto-unsealing.
+
+So an instance carries **every** file below for each environment, even where
+it has nothing to say — then the file says so and holds `{}`.
+[`scripts/check_instance.py`](#what-an-instance-gets-checked) fails an
+environment that lacks one.
+
+Helm-sourced — `environments/<environment>/config/<application>.yaml`:
+
+| Application | File | What an environment usually says there |
+|---|---|---|
+| cloudnative-pg | `cloudnative-pg.yaml` | operator replicas |
+| envoy-gateway | `envoy-gateway.yaml` | controller replicas and sizing |
+| external-secrets | `external-secrets.yaml` | often nothing: `{}` |
+| keycloak | `keycloak.yaml` | the product `httpRoute` (hostnames, rules), replicas, sizing |
+| observability | `observability.yaml` | collector replicas and sizing |
+| openbao | `openbao.yaml` | `sealStanza` and `initializeStanza` — without them, no auto-unseal |
+| tailscale | `tailscale.yaml` | the operator's tailnet hostname — where the environment runs the operator plane |
+| perses | `perses.yaml` | storage and its route — where the environment runs the catalogue |
+
+Kustomize-sourced — `applications/<class>/<name>/overlays/<environment>/kustomization.yaml`,
+for the applications listed in the previous section. Argo CD fails loudly on a
+missing one, but `saas-fabric-control-plane`'s base carries `PLACEHOLDER`
+values in `control-plane.toml` (its public address, issuer, redirect URI and
+audience) that only the overlay replaces, so an overlay that builds can still
+deploy a control plane configured with `PLACEHOLDER`.
+
+And for every environment, `config/platform.yaml` (below) and
+`source/source.yaml` (above).
+
 ### The environment contract
 
 `config/platform.yaml` is the `platform-environment` ConfigMap described in
@@ -167,13 +205,41 @@ followed by whatever that release's notes say an instance must change.
 
 This repository's CI renders and checks Fieldstate's environments, and
 `scripts/test_instances.py` builds a synthetic instance from a checkout to prove
-the binding works for a repository that is not this one. It does not check any
-real instance's environments: `scripts/render.py` and `scripts/check.py` read
-`environments/` in the repository they run from. Until they can be pointed at an
-instance repository, an instance validates with `kustomize build` and `yamllint`
-of its own, and the guarantees `check.py` gives Fieldstate's environments —
-including [preview images](releases.md#preview-images) — are not enforced
-there.
+the binding works for a repository that is not this one. `scripts/render.py`
+and `scripts/check.py` read `environments/` in the repository they run from,
+so they do not check a real instance's environments.
+
+**`scripts/check_instance.py`** does, from the instance's own repository. Run
+the copy at the tag the instance pins, so the check and the definitions it
+builds agree:
+
+```bash
+git clone --depth 1 --branch v0.1.0 \
+  https://github.com/FieldstateNZ/saas-fabric-platform.git /tmp/definitions
+python3 /tmp/definitions/scripts/check_instance.py --root .   # every environment
+python3 /tmp/definitions/scripts/check_instance.py --root . --environment dev
+```
+
+For each environment it builds `environments/<environment>` and its
+bootstrap — fetching the definitions by the URLs the instance names, so it
+needs network access to them — and fails if:
+
+- a Helm-sourced Application reads an `$instance/...` values file that does not
+  exist ([why](#every-applications-configuration-file));
+- a Kustomize-sourced Application syncs a path from the instance that has no
+  `kustomization.yaml`;
+- the environment, its bootstrap, or any of those paths renders `PLACEHOLDER`:
+  something the source binding or an overlay should have replaced was not.
+
+It needs Python 3.9+ with PyYAML, and `kustomize` or `kubectl`. It does not
+render the Helm charts and does not apply `check.py`'s invariants, including
+[preview images](releases.md#preview-images); until `check.py` can be pointed
+at an instance repository, those are not enforced there. Run it in the
+instance's CI and before moving the pin.
+
+Fieldstate's own LucentRoot passes it (`scripts/test_instances.py`).
+Production does not yet, deliberately: its control plane runs at zero replicas
+on the base's `PLACEHOLDER` configuration until production is configured.
 
 ## Access
 
