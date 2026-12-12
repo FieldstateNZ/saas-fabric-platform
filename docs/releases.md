@@ -22,10 +22,8 @@ way, worked together*. That is the thing production runs.
 
 LucentRoot is the environment that may run a **preview** of a component — an
 integration candidate rather than a release, such as
-`saas-fabric 0.3.0-preview.42`. No other environment may:
-`scripts/check.py` fails if a version carrying a SemVer prerelease part appears
-anywhere else, so promoting one to production is not a one-line edit that
-renders, validates and deploys.
+`saas-fabric 0.3.0-preview.42`. Production may not. That is declared, not
+inferred — see [Preview images](#preview-images).
 
 Production follows a branch, but that branch is not a development stream. It
 only ever moves to a commit that carries a release tag, so what production runs
@@ -49,6 +47,35 @@ deliberate break-glass work. It is not part of a normal release.
 The promotion guarantee is only as strong as the branch, so `production` must be
 protected before any cluster follows it — see
 [Initialising production](#initialising-production).
+
+## Preview images
+
+Whether an environment may run a SemVer prerelease image is part of its
+environment contract, `previewImages` in `config/platform.yaml`:
+
+| | `previewImages` |
+|---|---|
+| LucentRoot | `allowed` |
+| Production | `refused` |
+
+It is set per environment of each instance, so another organisation decides
+for its own: a development environment that dogfoods Fabric previews says
+`allowed`, its production says `refused`. Nothing defaults it — an environment
+that has not said is refused by `scripts/check.py` until it does.
+
+`scripts/check.py` fails if, anywhere `previewImages` is not `allowed`:
+
+- a version carrying a SemVer prerelease part renders, for any component an
+  environment's `components.yaml` manages; or
+- that environment's own `components.yaml` asks for a prerelease version, or
+  puts a component on the `preview` channel — which would let Fabric select one
+  automatically before any render shows it.
+
+So promoting a preview into production is not a one-line edit that renders,
+validates and deploys. These checks run in this repository's CI over this
+repository's environments; an instance repository elsewhere gets the same
+guarantee only by running them over its own — see
+[instances.md](instances.md#what-an-instance-gets-checked).
 
 ## Initialising production
 
@@ -231,14 +258,51 @@ will revert it anyway.
 ## Changing the ref an environment follows
 
 The ref is part of an environment's Argo binding, not its runtime configuration.
-It appears in exactly two files per environment:
+It appears in exactly one file per environment, read by both the environment's
+kustomization and its bootstrap:
 
 ```text
-environments/<environment>/kustomization.yaml            child Applications
-environments/<environment>/bootstrap/kustomization.yaml  the root Application
+environments/<environment>/source/source.yaml
 ```
 
 Changing it is a change to how a cluster is bootstrapped, so it takes effect for
 child Applications on the next reconciliation and for the root Application when
 the bootstrap set is re-applied. It is not something a normal release touches,
 and it is the only thing left that a re-apply is needed for.
+
+## Releases other instances consume
+
+A release tag is also what another organisation's instance repository pins —
+see [instances.md](instances.md). That gives a tag two audiences, and one rule
+both rely on:
+
+- **A tag is immutable.** Never moved, never deleted, never force-pushed. An
+  instance that built `v0.1.0` yesterday must build the same thing today; a
+  mistake is fixed by the next patch release.
+- **The version speaks to the instance contract too.** A change an instance
+  repository must make to keep working — a renamed or removed file in an
+  environment's layout, a binding key, a `PLACEHOLDER` the binding no longer
+  fills, a base an instance overlay builds on that is renamed or restructured,
+  a namespace that moves — is a **major** bump (before `1.0.0`, a **minor**
+  one, and its release notes say what to change). Additions an instance may
+  ignore are minor; fixes are patch.
+- **Release notes name the change an instance makes.** At most a few lines:
+  what moved, and the edit that follows it.
+
+### The first release: `v0.1.0`
+
+No tag exists yet. The first is proposed as `v0.1.0`: the composition LucentRoot
+runs once the change that made these definitions consumable (the source
+binding, the `instance-repository` component and the `previewImages` contract)
+has merged and LucentRoot has reconciled it. It is also the tag
+[Initialising production](#initialising-production) creates the `production`
+branch from. Cutting it is [Cutting a release](#cutting-a-release), step 2:
+
+```bash
+git checkout main && git pull
+git tag -a v0.1.0 -m "Platform v0.1.0"
+git push origin v0.1.0
+```
+
+Until it exists, an instance pinned to `v0.1.0` cannot build: Argo CD and
+`kubectl apply -k` both fail to fetch the ref, loudly, and nothing is applied.

@@ -305,10 +305,11 @@ capture, and nothing from a previous installation is needed.
 
 ### Changing which ref a cluster tracks
 
-The ref an environment follows is part of its Argo binding, in
-`environments/<environment>/kustomization.yaml` and
-`environments/<environment>/bootstrap/kustomization.yaml`. It is not runtime
-configuration and does not appear in the environment ConfigMap.
+The repositories and ref an environment follows are its Argo binding, in one
+file: `environments/<environment>/source/source.yaml`, read by both the
+environment's kustomization and its bootstrap. It is a build input, not runtime
+configuration, and never reaches the cluster. See
+[instances.md](instances.md#the-source-binding).
 
 Neither environment needs it changed to deploy a release. LucentRoot follows
 `main`; production follows `production`, and promotion moves that branch rather

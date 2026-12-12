@@ -1,0 +1,88 @@
+# Points every platform Application and AppProject at the Git repositories and
+# refs one environment is bound to.
+#
+# Two repositories, which for Fieldstate's own environments are the same one:
+#
+#   definitions   this repository: application definitions, their shared
+#                 values.yaml, the Argo CD projects and runtime. Consumed by
+#                 another organisation pinned to a release tag.
+#   instance      the repository holding environments/<environment>/ and the
+#                 overlays of Kustomize-sourced Applications for it.
+#
+# Neither is environment configuration -- both are Argo binding -- so they come
+# from the environment's local-config `platform-source` input
+# (environments/<environment>/source), which is read here and never applied to
+# a cluster. See docs/instances.md.
+#
+# Used by both the environment's kustomization and its bootstrap, so the root
+# Application and its children cannot follow different refs.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+replacements:
+  # The root Application watches environments/<environment> in the instance.
+  - source:
+      kind: ConfigMap
+      name: platform-source
+      fieldPath: data.instanceRepoURL
+    targets:
+      - select:
+          kind: Application
+          name: platform-root
+        fieldPaths:
+          - spec.source.repoURL
+      - select:
+          kind: Application
+          labelSelector: fieldstate.nz/source=kustomize
+        fieldPaths:
+          - spec.source.repoURL
+      - select:
+          kind: Application
+          labelSelector: fieldstate.nz/source=helm
+        fieldPaths:
+          - spec.sources.2.repoURL
+      - select:
+          kind: AppProject
+        fieldPaths:
+          - spec.sourceRepos.0
+  - source:
+      kind: ConfigMap
+      name: platform-source
+      fieldPath: data.instanceRevision
+    targets:
+      - select:
+          kind: Application
+          name: platform-root
+        fieldPaths:
+          - spec.source.targetRevision
+      - select:
+          kind: Application
+          labelSelector: fieldstate.nz/source=kustomize
+        fieldPaths:
+          - spec.source.targetRevision
+      - select:
+          kind: Application
+          labelSelector: fieldstate.nz/source=helm
+        fieldPaths:
+          - spec.sources.2.targetRevision
+  # $platform: each Helm-sourced Application's shared values.yaml.
+  - source:
+      kind: ConfigMap
+      name: platform-source
+      fieldPath: data.definitionsRepoURL
+    targets:
+      - select:
+          kind: Application
+          labelSelector: fieldstate.nz/source=helm
+        fieldPaths:
+          - spec.sources.1.repoURL
+  - source:
+      kind: ConfigMap
+      name: platform-source
+      fieldPath: data.definitionsRevision
+    targets:
+      - select:
+          kind: Application
+          labelSelector: fieldstate.nz/source=helm
+        fieldPaths:
+          - spec.sources.1.targetRevision

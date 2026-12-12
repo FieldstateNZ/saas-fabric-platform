@@ -14,7 +14,7 @@ spec:
   project: saas-fabric-platform
 
   source:
-    repoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
+    repoURL: PLACEHOLDER
     targetRevision: PLACEHOLDER
     path: applications/core/platform-gateway/overlays/PLACEHOLDER
 

@@ -1,0 +1,20 @@
+# The Git LucentRoot follows: its Argo binding, not its configuration.
+#
+# A build input, never applied: config.kubernetes.io/local-config keeps it out
+# of the rendered output, so it is not a ConfigMap on the cluster. It is read by
+# ../../components/source, which fills every repoURL and targetRevision the
+# root Application, its children and the AppProjects carry.
+#
+# LucentRoot tracks the integration stream, so a merge to main reconciles here
+# automatically. Its definitions and its instance are both this repository.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-source
+  annotations:
+    config.kubernetes.io/local-config: "true"
+data:
+  definitionsRepoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
+  definitionsRevision: main
+  instanceRepoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
+  instanceRevision: main

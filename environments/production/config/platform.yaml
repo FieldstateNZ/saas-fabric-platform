@@ -2,7 +2,11 @@
 #
 # Environmental facts only. Which Git ref Argo CD follows is part of this
 # environment's Argo binding, not runtime configuration, and lives in
-# ../kustomization.yaml and ../bootstrap/kustomization.yaml.
+# ../source/source.yaml.
+#
+# previewImages: whether a SemVer prerelease image (0.3.0-preview.15) may run
+# here. Production runs releases only.
+# scripts/check.py enforces it; see docs/releases.md#preview-images.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -15,3 +19,4 @@ data:
   domain: platform.fieldstate.nz
   replicaProfile: production
   storageClass: managed-csi
+  previewImages: refused

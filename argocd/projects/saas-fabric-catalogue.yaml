@@ -15,7 +15,10 @@ spec:
   description: Optional catalogue workloads offered as SaaS Fabric capabilities.
 
   sourceRepos:
-    - https://github.com/FieldstateNZ/saas-fabric-platform.git
+    # The instance repository, filled from the environment's source binding.
+    # environments/components/instance-repository adds the definitions
+    # repository beside it when the two differ.
+    - PLACEHOLDER
     - https://perses.github.io/helm-charts
 
   destinations:

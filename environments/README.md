@@ -5,10 +5,14 @@ shared; an environment describes only what is genuinely different about it.
 
 ```text
 environments/
-├── components/environment-config/   binds shared Applications to one environment
+├── components/
+│   ├── environment-config/          binds shared Applications to one environment
+│   ├── source/                      binds them to the repositories and refs it follows
+│   └── instance-repository/         for an instance outside this repository
 ├── lucentroot/
 │   ├── kustomization.yaml           which applications this environment runs
 │   ├── bootstrap/                   kubectl apply -k environments/lucentroot/bootstrap
+│   ├── source/source.yaml           which repositories and refs it follows (build input)
 │   ├── components.yaml              what it is asked to run, and the policy that moves it
 │   └── config/
 │       ├── platform.yaml            the environment contract
@@ -26,6 +30,7 @@ environment: lucentroot          production
 domain: lucentroot.internal      platform.fieldstate.nz
 replicaProfile: development      production
 storageClass: local-path         managed-csi
+previewImages: allowed           refused
 ```
 
 Environmental facts only. It is a real ConfigMap, applied to the cluster, so a
@@ -35,7 +40,13 @@ see [`components/environment-config`](components/environment-config/kustomizatio
 
 `environment` is consumed mechanically. `domain`, `replicaProfile` and
 `storageClass` are the declared contract that the per-application files below
-must agree with.
+must agree with. `previewImages` — `allowed` or `refused`, never absent — says
+whether a SemVer prerelease image may run here; `scripts/check.py` enforces it
+against both `components.yaml` and what renders. See
+[docs/releases.md](../docs/releases.md#preview-images).
+
+The same contract is what another organisation's instance repository follows
+for its own environments — see [docs/instances.md](../docs/instances.md).
 
 ## The Git ref is not environment configuration
 
@@ -44,12 +55,19 @@ promotion state, not a fact about the environment — and putting it in a runtim
 ConfigMap would conflate "what this environment is" with "what it is currently
 running".
 
-It appears in exactly two files per environment:
+It appears in exactly one file per environment, read by both its
+kustomization and its bootstrap, so the root Application and its children
+cannot drift apart:
 
 ```text
-<environment>/kustomization.yaml            the ref child Applications follow
-<environment>/bootstrap/kustomization.yaml  the ref the root Application follows
+<environment>/source/source.yaml   definitions and instance: repository and ref
 ```
+
+It is a `ConfigMap` only in shape: `config.kubernetes.io/local-config` keeps it
+out of the rendered output, so it is a build input and never a resource on the
+cluster. [`components/source`](components/source/kustomization.yaml) reads it.
+See [docs/instances.md](../docs/instances.md#the-source-binding) for why there
+are two repositories, and why for Fieldstate's environments they are the same.
 
 | Environment | Follows |
 |---|---|
@@ -85,7 +103,7 @@ contract**; the header deliberately does not try to become it.
 | `artifact.primary` | `described` only: the role whose image carries the component descriptor. It must be one of the component's images. |
 | `artifact.sourceRevision` | The commit every image was built from, verified against each image's `org.opencontainers.image.revision` before a version is eligible. The only place Git records where an artifact came from. |
 | `artifact.images.<role>` | One image of the component: its repository and the digest asked for. A promotion changes the digests and nothing else about them. |
-| `channel` | The release stream newer versions are drawn from. `preview` admits SemVer prereleases, which no other environment may run. |
+| `channel` | The release stream newer versions are drawn from. `preview` admits SemVer prereleases, which only an environment declaring `previewImages: allowed` may run. |
 | `update` | `automatic` — the newest eligible version is selected without asking. `manual` — an update is surfaced and an operator chooses it. `locked` — nothing moves without changing the constraint itself. |
 | `desired.version` | The version, **once**. Not repeated per image: three images claiming a version separately is three places for them to disagree, and disagreement is what makes a release unit incomplete rather than eligible. |
 | `pinnedIn` | Which files pin the component's versions, and how each is rewritten. See below. |
@@ -338,8 +356,8 @@ lives. See
 
 ## Which applications an environment runs
 
-`kustomization.yaml` lists what this environment reconciles, and sets the Git
-ref above. Core and [`argocd/runtime`](../argocd/runtime/) are always included.
+`kustomization.yaml` lists what this environment reconciles, and binds it to
+the source above. Core and [`argocd/runtime`](../argocd/runtime/) are always included.
 The `catalogue` tier is one line, and omitting it yields a complete platform:
 
 | Environment | `applications/core` | operator plane | `applications/catalogue` |
@@ -381,3 +399,6 @@ tailnet cannot run them, so they are listed by each environment rather than by
 
 The structure supports a third environment without reorganisation. See
 [docs/adding-an-application.md](../docs/adding-an-application.md#adding-an-environment).
+
+An environment belonging to another organisation's instance lives in that
+organisation's repository, not here. See [docs/instances.md](../docs/instances.md).

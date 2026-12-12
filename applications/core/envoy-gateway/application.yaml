@@ -29,10 +29,15 @@ spec:
         ignoreMissingValueFiles: true
         valueFiles:
           - $platform/applications/core/envoy-gateway/values.yaml
-          - $platform/environments/PLACEHOLDER/config/envoy-gateway.yaml
-    - repoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
+          - $instance/environments/PLACEHOLDER/config/envoy-gateway.yaml
+    # The definitions: this application's shared values.yaml.
+    - repoURL: PLACEHOLDER
       targetRevision: PLACEHOLDER
       ref: platform
+    # The instance: environments/<environment>/config/<application>.yaml.
+    - repoURL: PLACEHOLDER
+      targetRevision: PLACEHOLDER
+      ref: instance
 
   destination:
     server: https://kubernetes.default.svc

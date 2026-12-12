@@ -3,10 +3,12 @@
 # Applying this single resource hands the cluster to Argo CD. Everything else
 # in the platform is a child of it.
 #
-# The path and targetRevision below are the LucentRoot defaults. Both are
-# replaced when this file is built through environments/<env>/bootstrap, which
-# is the supported way to apply it: the path comes from that environment's
-# ConfigMap, the ref from its bootstrap kustomization. See bootstrap/README.md.
+# repoURL, targetRevision and the environment in path are placeholders, filled
+# when this file is built through environments/<env>/bootstrap, which is the
+# only supported way to apply it: the path comes from that environment's
+# ConfigMap, the repository and ref from its source binding. The root follows
+# the *instance* repository -- the one holding environments/<env>/ -- which for
+# Fieldstate's own environments is this repository. See bootstrap/README.md.
 #
 # Deliberately no resources-finalizer: deleting the root Application must not
 # cascade-delete the platform. See docs/architecture.md#deletion-semantics.
@@ -23,9 +25,9 @@ spec:
   project: saas-fabric-platform
 
   source:
-    repoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
-    targetRevision: main
-    path: environments/lucentroot
+    repoURL: PLACEHOLDER
+    targetRevision: PLACEHOLDER
+    path: environments/PLACEHOLDER
 
   destination:
     server: https://kubernetes.default.svc

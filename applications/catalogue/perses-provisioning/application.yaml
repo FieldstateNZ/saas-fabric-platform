@@ -20,7 +20,7 @@ spec:
   project: saas-fabric-catalogue
 
   source:
-    repoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
+    repoURL: PLACEHOLDER
     targetRevision: PLACEHOLDER
     path: applications/catalogue/perses-provisioning/overlays/PLACEHOLDER
 

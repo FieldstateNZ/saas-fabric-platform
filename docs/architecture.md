@@ -515,10 +515,10 @@ they are deliberately kept apart because they are different kinds of fact:
 | Varies | Where it is declared | Why there |
 |---|---|---|
 | which environment's config directory an Application reads | `environments/<env>/config/platform.yaml`, copied into every Application by [a Kustomize component](../environments/components/environment-config/kustomization.yaml) | the environment's identity is an environmental fact |
-| which Git ref the environment follows | `environments/<env>/kustomization.yaml` and `environments/<env>/bootstrap/kustomization.yaml` | Argo binding, not runtime configuration |
+| which repositories and Git ref the environment follows | `environments/<env>/source/source.yaml`, a build input read by [another component](../environments/components/source/kustomization.yaml) and never applied | Argo binding, not runtime configuration — see [instances.md](instances.md#the-source-binding) |
 
 The environment ConfigMap describes the environment — its name, domain, storage
-class and replica profile — and is applied to the cluster, so a cluster can
+class, replica profile and whether it may run preview images — and is applied to the cluster, so a cluster can
 always be asked what it is. It deliberately does **not** carry the Git ref: that
 is promotion state, and mixing it into runtime configuration confuses "what this
 environment is" with "what it is currently running".

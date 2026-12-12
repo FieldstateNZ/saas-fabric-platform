@@ -8,6 +8,8 @@ namespace: argocd
 
 resources:
   - config
+  # Which repositories and refs this environment follows. See source/source.yaml.
+  - source
   - ../../argocd/projects
   - ../../argocd/runtime
   - ../../applications/core
@@ -32,24 +34,8 @@ resources:
 
 components:
   - ../components/environment-config
+  - ../components/source
 
-# The Git ref this environment follows. LucentRoot tracks the integration
-# stream, so a merge to main reconciles here automatically.
-patches:
-  - target:
-      kind: Application
-      labelSelector: fieldstate.nz/source=helm
-    patch: |-
-      - op: replace
-        path: /spec/sources/1/targetRevision
-        value: main
-  - target:
-      kind: Application
-      labelSelector: fieldstate.nz/source=kustomize
-    patch: |-
-      - op: replace
-        path: /spec/source/targetRevision
-        value: main
 
 labels:
   - includeSelectors: false

@@ -9,6 +9,10 @@ platform. Three files, one command.
 | [`root-application.yaml`](root-application.yaml) | the root Application — the single resource that hands the cluster to Argo CD |
 | [`components/environment-config`](components/environment-config/kustomization.yaml) | points the root Application at one environment |
 
+Its repository and ref are placeholders too, filled from the environment's
+source binding by
+[`environments/components/source`](../environments/components/source/kustomization.yaml).
+
 The environment's bootstrap kustomization adds two more: that environment's
 ConfigMap, and [`argocd/runtime`](../argocd/runtime/) — the Argo CD behaviour
 the platform depends on, which must be active before the first wave-ordered
@@ -38,20 +42,23 @@ that cannot originate from OpenBao yet — are in
 
 ## Why the command lives under `environments/`
 
-The root Application differs between environments in two fields: the path it
-watches, and the Git ref it follows. The path comes from
+The root Application differs between environments in three fields: the path it
+watches, and the repository and ref it follows. The path comes from
 `environments/<environment>/config/platform.yaml`, the one place an environment
-describes itself. The ref is set alongside it in that environment's `bootstrap/`
-kustomization, next to the ref its child Applications follow — it is Argo
-binding rather than an environmental fact, so it is deliberately not in the
-ConfigMap.
+describes itself. The repository and ref come from that environment's
+`source/source.yaml`, the same binding its child Applications use — Argo
+binding rather than an environmental fact, so deliberately not in the
+ConfigMap, and a build input that never reaches the cluster.
 
 Each environment therefore has a small `bootstrap/` kustomization that combines
 this directory, `argocd/runtime` and its own configuration.
 `kubectl apply -k environments/production/bootstrap` reads as what it does:
 bootstrap this cluster as production.
 
-Building this directory on its own is valid and yields the LucentRoot defaults.
+Building this directory on its own is valid Kustomize but yields placeholders;
+apply it only through an environment. Another organisation's instance does the
+same from its own repository, naming this directory by URL at a release tag —
+see [docs/instances.md](../docs/instances.md).
 
 ## After this
 

@@ -118,7 +118,12 @@ for platform-owned manifests. Then:
 - set `fieldstate.nz/class: core`;
 - pin `targetRevision` on the chart to an exact version — never a range, never
   `*`. `scripts/check.py` fails the build otherwise;
-- leave the two `PLACEHOLDER` values alone. They are replaced per environment;
+- leave every `PLACEHOLDER` alone. The environment and the repositories and
+  refs are filled per environment from its contract and its source binding —
+  see [instances.md](instances.md#the-source-binding). A Helm Application keeps
+  three sources: the chart, `ref: platform` (this repository, for its shared
+  `values.yaml`) and `ref: instance` (the repository holding
+  `environments/<environment>/config/<name>.yaml`) — copy them as they are;
 - choose a sync wave (see below);
 - set `destination.namespace` to a namespace the platform project allows.
 
@@ -237,16 +242,23 @@ worked example of an application not adopted for exactly this reason.
 The structure supports it without reorganisation:
 
 1. `environments/<name>/config/platform.yaml` — the environment contract:
-   `environment`, `domain`, `replicaProfile`, `storageClass`, `revision`.
+   `environment`, `domain`, `replicaProfile`, `storageClass`, `previewImages`.
 2. `environments/<name>/config/kustomization.yaml` — listing `platform.yaml`.
-3. `environments/<name>/kustomization.yaml` — copy an existing one; decide
+3. `environments/<name>/source/` — the source binding: which repositories and
+   refs it follows.
+4. `environments/<name>/kustomization.yaml` — copy an existing one; decide
    whether to include the catalogue.
-4. `environments/<name>/bootstrap/kustomization.yaml` — copy an existing one.
-5. Add the name to `ENVIRONMENTS` in
+5. `environments/<name>/bootstrap/kustomization.yaml` — copy an existing one.
+6. An `overlays/<name>` for every Kustomize-sourced Application it runs.
+7. Add the name to `ENVIRONMENTS` in
    [`scripts/render.py`](../scripts/render.py) and
    [`scripts/check.py`](../scripts/check.py) so CI validates it.
 
 No application definition changes. That is the point of the shared definition.
+
+An environment another organisation runs does not go here at all: it lives in
+that organisation's own instance repository and consumes a release tag of this
+one. See [instances.md](instances.md).
 
 ---
 

@@ -22,10 +22,15 @@ spec:
         ignoreMissingValueFiles: true
         valueFiles:
           - $platform/applications/core/openbao/values.yaml
-          - $platform/environments/PLACEHOLDER/config/openbao.yaml
-    - repoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
+          - $instance/environments/PLACEHOLDER/config/openbao.yaml
+    # The definitions: this application's shared values.yaml.
+    - repoURL: PLACEHOLDER
       targetRevision: PLACEHOLDER
       ref: platform
+    # The instance: environments/<environment>/config/<application>.yaml.
+    - repoURL: PLACEHOLDER
+      targetRevision: PLACEHOLDER
+      ref: instance
 
   destination:
     server: https://kubernetes.default.svc

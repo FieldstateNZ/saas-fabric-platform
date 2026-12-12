@@ -4,9 +4,9 @@ kind: Kustomization
 # The bootstrap set: the project that bounds the platform, and the root
 # Application that hands the cluster to Argo CD.
 #
-# Building this directory directly yields the LucentRoot defaults. To bootstrap
-# a cluster, build the environment's binding instead, which pins the
-# environment and revision from one place:
+# Building this directory directly yields placeholders. To bootstrap a
+# cluster, build the environment's binding instead, which fills the
+# environment, repository and revision from that environment:
 #
 #   kubectl apply -k environments/<environment>/bootstrap
 namespace: argocd

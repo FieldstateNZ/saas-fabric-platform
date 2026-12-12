@@ -94,6 +94,7 @@ reaches Keycloak through its Admin API. Full contract in
 | Storage | `local-path` | `managed-csi` |
 | `catalogue` tier | enabled | not enabled |
 | Operator plane | enabled | not enabled — no tailnet yet |
+| Preview images | allowed | refused |
 
 LucentRoot is where platform changes are exercised. It runs the same application
 topology as production with lower availability — one replica instead of three,
@@ -103,6 +104,14 @@ local storage, smaller resource limits.
 commit carrying a release tag, so what production runs is always a composition
 someone explicitly chose — and promoting one is a Git operation, never a change
 made against the cluster.
+
+## Other organisations' instances
+
+These definitions are not Fieldstate-only. Every Git `repoURL` and ref is filled
+from an environment's source binding, so another organisation runs SaaS Fabric
+from a repository of its own — its environments, its overlays — consuming this
+one by URL at a release tag rather than copying it. See
+[docs/instances.md](docs/instances.md).
 
 ## How a change reaches production
 

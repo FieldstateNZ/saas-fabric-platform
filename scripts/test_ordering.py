@@ -553,7 +553,12 @@ class RollingSyncFixture(unittest.TestCase):
             with self.subTest(application=name):
                 self.assertEqual(generated["spec"]["project"], current["spec"]["project"])
                 self.assertEqual(generated["spec"]["destination"], current["spec"]["destination"])
-                self.assertEqual(generated["spec"]["source"]["repoURL"], current["spec"]["source"]["repoURL"])
+                # The Application leaves its repository to the environment's
+                # source binding; the fixture is LucentRoot's, so compare it
+                # with what LucentRoot binds.
+                binding = load(REPOSITORY / "environments" / "lucentroot" / "source" / "source.yaml")[0]["data"]
+                self.assertEqual(current["spec"]["source"]["repoURL"], "PLACEHOLDER")
+                self.assertEqual(generated["spec"]["source"]["repoURL"], binding["instanceRepoURL"])
                 self.assertEqual(
                     generated["spec"]["source"]["path"],
                     current["spec"]["source"]["path"].replace("PLACEHOLDER", "lucentroot"),

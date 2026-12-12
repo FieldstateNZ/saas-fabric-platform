@@ -22,10 +22,15 @@ spec:
         ignoreMissingValueFiles: true
         valueFiles:
           - $platform/applications/core/observability/values.yaml
-          - $platform/environments/PLACEHOLDER/config/observability.yaml
-    - repoURL: https://github.com/FieldstateNZ/saas-fabric-platform.git
+          - $instance/environments/PLACEHOLDER/config/observability.yaml
+    # The definitions: this application's shared values.yaml.
+    - repoURL: PLACEHOLDER
       targetRevision: PLACEHOLDER
       ref: platform
+    # The instance: environments/<environment>/config/<application>.yaml.
+    - repoURL: PLACEHOLDER
+      targetRevision: PLACEHOLDER
+      ref: instance
 
   destination:
     server: https://kubernetes.default.svc

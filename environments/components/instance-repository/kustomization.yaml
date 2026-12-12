@@ -1,0 +1,34 @@
+# For an environment whose instance repository is not this one: lets the
+# platform's AppProjects read the definitions repository as well.
+#
+# environments/components/source puts the instance repository first in every
+# AppProject's sourceRepos. When the definitions come from somewhere else --
+# another organisation consuming a release tag of this repository -- Helm-sourced
+# Applications also read their shared values.yaml from the definitions, so the
+# projects must permit both. Fieldstate's own environments do not use this: the
+# two repositories are the same, and Argo CD refuses a project that lists one
+# twice.
+#
+# Include it alongside environments/components/source, in both the
+# environment's kustomization and its bootstrap. See docs/instances.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target:
+      kind: AppProject
+    patch: |-
+      - op: add
+        path: /spec/sourceRepos/1
+        value: PLACEHOLDER
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: platform-source
+      fieldPath: data.definitionsRepoURL
+    targets:
+      - select:
+          kind: AppProject
+        fieldPaths:
+          - spec.sourceRepos.1

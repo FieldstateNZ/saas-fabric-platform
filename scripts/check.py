@@ -269,6 +269,10 @@ CLUSTER_SCOPED_KINDS = {
 # The environment whose OpenBao is disposable, self-initialising and
 # auto-unsealed. Everywhere else keeps durable state and deliberate recovery.
 DISPOSABLE_OPENBAO_ENVIRONMENT = "lucentroot"
+# Whether an environment may run a SemVer prerelease image, as its environment
+# contract (config/platform.yaml) declares. Set per environment of each
+# instance, never inferred from its name. See docs/releases.md#preview-images.
+PREVIEW_IMAGE_POLICIES = ("allowed", "refused")
 # Seal types that depend on infrastructure a development cluster does not have.
 PRODUCTION_SEAL_TYPES = (
     "awskms", "azurekeyvault", "gcpckms", "ocikms",
@@ -2761,6 +2765,29 @@ def _deployed_images(document, found: list[str]) -> None:
             _deployed_images(entry, found)
 
 
+def preview_image_policy(render: Path, environment: str, problems: list[str]) -> str | None:
+    """The `previewImages` an environment's contract declares, read from what renders."""
+    for document in load_all(render / environment / "platform.yaml", problems):
+        if document.get("kind") == "ConfigMap" and document["metadata"].get("name") == "platform-environment":
+            return (document.get("data") or {}).get("previewImages")
+    return None
+
+
+def check_environment_contract(render: Path, problems: list[str]) -> None:
+    """Every environment says whether it may run preview images, in one of two words.
+
+    Absent is refused rather than defaulted: an environment that has not said
+    is one nobody decided for, and either default would be a decision made by
+    omission -- a production that quietly admits previews, or a development
+    environment whose Fabric cannot select one it was meant to.
+    """
+    for environment in ENVIRONMENTS:
+        policy = preview_image_policy(render, environment, problems)
+        if policy not in PREVIEW_IMAGE_POLICIES:
+            fail(problems, f"environments/{environment}/config/platform.yaml: previewImages is {policy!r},"
+                           f" not one of {', '.join(PREVIEW_IMAGE_POLICIES)}")
+
+
 def check_components_match_what_deploys(root: Path, render: Path, problems: list[str]) -> None:
     """`components.yaml` is the desired state, and the manifests must agree with it.
 
@@ -2783,10 +2810,13 @@ def check_components_match_what_deploys(root: Path, render: Path, problems: list
     question.
 
     **A preview must not escape.** A version carrying a SemVer prerelease part
-    may appear only in the environment whose manifest declares it. Without
-    this, promoting a preview into production is a one-line edit that renders,
-    validates and deploys.
+    may appear only in an environment whose contract declares
+    `previewImages: allowed`, and only as that environment's own manifest asks.
+    Without this, promoting a preview into production is a one-line edit that
+    renders, validates and deploys.
     """
+    policies = {environment: preview_image_policy(render, environment, problems) for environment in ENVIRONMENTS}
+
     for environment in ENVIRONMENTS:
         manifest = root / "environments" / environment / "components.yaml"
         if not manifest.is_file():
@@ -2869,8 +2899,16 @@ def check_components_match_what_deploys(root: Path, render: Path, problems: list
                     continue
                 pinned[repository] = digest
 
+            # The channel and the version are both checked: a preview channel
+            # in an environment that refuses previews would let Fabric select
+            # one automatically, before any render shows it.
+            if policies[environment] != "allowed" and (spec.get("channel") == "preview" or "-" in version):
+                fail(problems, f"{manifest.relative_to(root)}: {component} asks for '{version}' on channel"
+                               f" '{spec.get('channel')}', and {environment} declares previewImages:"
+                               f" {policies[environment]}; see docs/releases.md#preview-images")
+
             _check_pinned_in(root, manifest, component, spec, images, roots, problems)
-            _check_rendered_images(root, render, manifest, environment, version, pinned, problems)
+            _check_rendered_images(root, render, manifest, environment, version, pinned, policies, problems)
 
 
 def _check_pinned_in(root: Path, manifest: Path, component: str, spec: dict, images: dict,
@@ -2940,7 +2978,7 @@ def _check_pinned_in(root: Path, manifest: Path, component: str, spec: dict, ima
 
 
 def _check_rendered_images(root: Path, render: Path, manifest: Path, environment: str, version: str,
-                           pinned: dict, problems: list[str]) -> None:
+                           pinned: dict, policies: dict, problems: list[str]) -> None:
     """What renders must be exactly what the manifest asks for, and only here."""
     seen: set[str] = set()
 
@@ -2957,10 +2995,12 @@ def _check_rendered_images(root: Path, render: Path, manifest: Path, environment
 
                 if other != environment:
                     # Another environment may run a different version of the
-                    # same component -- but never a prerelease of it.
-                    if "-" in tag:
-                        fail(problems, f"{other}/{path.name}: {repository} is pinned to '{tag}', a preview."
-                                       f" Only {environment} runs previews; see docs/releases.md")
+                    # same component -- but a prerelease of it only where its
+                    # own contract allows previews.
+                    if "-" in tag and policies.get(other) != "allowed":
+                        fail(problems, f"{other}/{path.name}: {repository} is pinned to '{tag}', a preview,"
+                                       f" and {other} declares previewImages: {policies.get(other)};"
+                                       " see docs/releases.md#preview-images")
                     continue
 
                 seen.add(repository)
@@ -3715,6 +3755,7 @@ def main() -> int:
     check_service_capabilities(root, problems)
     check_control_plane_surfaces(root, render, problems)
     check_operator_only_services(root, render, problems)
+    check_environment_contract(render, problems)
     check_components_match_what_deploys(root, render, problems)
     problems.extend(workspec_contract.check(root, render))
     check_data_sources(root, problems)
